@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { getPublicNote } from '../services/firestoreService';
-import { Note } from '../types';
+import { db } from '../services/firebase';
 import { Helmet } from 'react-helmet-async';
 import ReactMarkdown from 'react-markdown';
 import Icon from '../components/common/Icon';
 
+interface PublicNote {
+    id: string;
+    title: string;
+    content: string;
+    updatedAt?: { toDate?: () => Date };
+}
+
 const PublicNotePage: React.FC = () => {
     const { noteId } = useParams<{ noteId: string }>();
-    const [note, setNote] = useState<Note | null>(null);
+    const [note, setNote] = useState<PublicNote | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -16,13 +22,9 @@ const PublicNotePage: React.FC = () => {
         const fetchNote = async () => {
             if (!noteId) return;
             try {
-                // We don't have userId in URL, so we rely on collectionGroup implementation in service
-                // passing empty string or ignoring userId param if service is robust enough, 
-                // OR we update route to include userId.
-                // for now, let's assume service handles it via collectionGroup query
-                const fetchedNote = await getPublicNote('', noteId);
-                if (fetchedNote) {
-                    setNote(fetchedNote);
+                const docSnap = await db.collection('public_notes').doc(noteId).get();
+                if (docSnap.exists) {
+                    setNote({ id: docSnap.id, ...(docSnap.data() as Omit<PublicNote, 'id'>) });
                 } else {
                     setError("Note not found or is private.");
                 }

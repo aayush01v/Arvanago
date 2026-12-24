@@ -4,7 +4,8 @@ import { BlogPost, User } from '@/types';
 import { getAllBlogPostsAdmin, createBlogPost, createBlogPostWithId, updateBlogPost, deleteBlogPost } from '@/services/firestoreService';
 import Icon from '@/components/common/Icon';
 import BlogPostReader from '@/components/BlogPostReader';
-import { serverTimestamp } from 'firebase/firestore';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/firestore';
 import { STATIC_POSTS } from '@/data/staticPosts';
 
 const AdminBlogPage: React.FC = () => {
@@ -138,14 +139,14 @@ const AdminBlogPage: React.FC = () => {
                     await updateBlogPost(currentPost.id, postData);
                 } catch (err: any) {
                     if (err.message && err.message.includes("No document to update")) {
-                        let validCreatedAt = serverTimestamp();
+                        let validCreatedAt: any = firebase.firestore.FieldValue.serverTimestamp();
                         if (currentPost.createdAt && typeof (currentPost.createdAt as any).toDate === 'function') {
                             validCreatedAt = (currentPost.createdAt as any).toDate();
                         }
 
                         await createBlogPostWithId(currentPost.id, {
                             ...postData,
-                            createdAt: validCreatedAt as any,
+                            createdAt: validCreatedAt,
                             likes: currentPost.likes || 0,
                             commentsCount: currentPost.commentsCount || 0
                         });

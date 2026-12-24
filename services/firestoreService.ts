@@ -1757,8 +1757,6 @@ export const clearCoursesCache = (): void => {
 // ADMIN FUNCTIONS
 // ==========================================
 
-import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
-
 // Helper to remove undefined fields which Firestore doesn't allow
 const sanitizeFirestoreData = (data: any): any => {
   if (Array.isArray(data)) {
@@ -1799,7 +1797,7 @@ export const createCourse = async (courseData: Partial<Course>): Promise<string>
     };
 
     const sanitizedData = sanitizeFirestoreData(newCourseData);
-    const docRef = await addDoc(collection(db, 'courses'), sanitizedData);
+    const docRef = await db.collection('courses').add(sanitizedData);
     clearCoursesCache();
     return docRef.id;
   } catch (error) {
@@ -1810,13 +1808,12 @@ export const createCourse = async (courseData: Partial<Course>): Promise<string>
 
 export const updateCourse = async (courseId: string, updates: Partial<Course>): Promise<void> => {
   try {
-    const docRef = doc(db, 'courses', courseId);
     const sanitizedUpdates = sanitizeFirestoreData({
       ...updates,
       updatedAt: new Date().toISOString(),
     });
 
-    await updateDoc(docRef, sanitizedUpdates);
+    await db.collection('courses').doc(courseId).update(sanitizedUpdates);
     clearCoursesCache();
   } catch (error) {
     console.error('Error updating course:', error);
@@ -1826,7 +1823,7 @@ export const updateCourse = async (courseId: string, updates: Partial<Course>): 
 
 export const deleteCourse = async (courseId: string): Promise<void> => {
   try {
-    await deleteDoc(doc(db, 'courses', courseId));
+    await db.collection('courses').doc(courseId).delete();
     clearCoursesCache();
   } catch (error) {
     console.error('Error deleting course:', error);

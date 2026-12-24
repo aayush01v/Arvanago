@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { doc, updateDoc } from "firebase/firestore";
 import { User } from '../types.ts';
 import Icon from './common/Icon.tsx';
 import ImageCropper from './ImageCropper.tsx';
@@ -179,8 +178,7 @@ const Profile: React.FC<ProfileProps> = ({ user, onProfileUpdate, isDarkMode }) 
         const newHandle = `${cleanName}_${randomSuffix}`;
 
         try {
-          const userRef = doc(db, "users", auth.currentUser.uid);
-          await updateDoc(userRef, { username: newHandle });
+          await db.collection("users").doc(auth.currentUser.uid).update({ username: newHandle });
           onProfileUpdate({ username: newHandle });
           setToastMessage(`Your handle has been set to @${newHandle}`);
           setShowToast(true);
@@ -207,8 +205,7 @@ const Profile: React.FC<ProfileProps> = ({ user, onProfileUpdate, isDarkMode }) 
     try {
       const imgUrl = await uploadToImgBB(croppedFile);
       if (auth.currentUser) {
-        const userRef = doc(db, "users", auth.currentUser.uid);
-        await updateDoc(userRef, { avatar: imgUrl });
+        await db.collection("users").doc(auth.currentUser.uid).update({ avatar: imgUrl });
         setAvatarUrl(imgUrl);
         onProfileUpdate({ avatar: imgUrl });
         setToastMessage("Profile photo updated");

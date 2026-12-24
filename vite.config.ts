@@ -6,7 +6,6 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const esbuildDrop: ('console' | 'debugger')[] = mode === 'production' ? ['console', 'debugger'] : [];
 
   return {
     server: {
@@ -148,10 +147,6 @@ export default defineConfig(({ mode }) => {
         }
       },
       chunkSizeWarningLimit: 1500
-    },
-    esbuild: {
-      // Strip all console.* and debugger statements in production
-      drop: esbuildDrop,
-    } as any
+    }
   };
 });

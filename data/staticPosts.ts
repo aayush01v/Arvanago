@@ -1,6 +1,5 @@
 
-import { BlogPost, User } from '@/types';
-import { Timestamp } from 'firebase/firestore';
+import { BlogPost, Timestamp } from '@/types';
 
 const MOCK_TIMESTAMP = {
   seconds: Math.floor(Date.now() / 1000),

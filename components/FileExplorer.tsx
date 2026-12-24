@@ -1,6 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { Note } from '../types';
 import Icon from './common/Icon';
+
+interface Note {
+    id: string;
+    title: string;
+    path?: string;
+    content?: string;
+}
 
 interface FileNode {
     name: string;

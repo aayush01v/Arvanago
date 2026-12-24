@@ -1,4 +1,8 @@
-import * as admin from 'firebase-admin';
+import { createRequire } from 'module';
+import { cert, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+
+const require = createRequire(import.meta.url);
 
 // Initialize Firebase Admin
 // The script expects a serviceAccountKey.json in the project root
@@ -11,11 +15,11 @@ try {
   process.exit(1);
 }
 
-admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount)
+initializeApp({
+  credential: cert(serviceAccount)
 });
 
-const db = admin.firestore();
+const db = getFirestore();
 
 async function fixDescriptions() {
   console.log('Fetching products...');

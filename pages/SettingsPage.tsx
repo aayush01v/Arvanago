@@ -9,7 +9,6 @@ import { requestAccountDeletion, updateUserProfile } from '../services/firestore
 import { User } from '../types';
 import { uploadToImgBB } from '../utils/uploadToImgBB';
 import { auth, db } from '../services/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
 import firebase from 'firebase/compat/app';
 
 interface SettingsPageProps {
