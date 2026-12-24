@@ -13,7 +13,7 @@ const SEO: React.FC<SEOProps> = ({
   title = "Edusimulate – Smart Learning Reimagined",
   description = "Explore premium tech gadgets, from ultra-fast smartphones and heavy-duty productivity laptops to high-fidelity noise-canceling headphones.",
   image = "/favicon.svg", 
-  url = "https://edusimulate.in",
+  url = "https://edusimulate.vercel.app",
   type = "website"
 }) => {
   return (

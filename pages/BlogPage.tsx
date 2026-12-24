@@ -70,7 +70,7 @@ const BlogPage: React.FC = () => {
                             "name": "EduSimulate",
                             "logo": {
                                 "@type": "ImageObject",
-                                "url": "https://edusimulate.in/logo.svg"
+                                "url": "https://edusimulate.vercel.app/logo.svg"
                             }
                         },
                         "blogPost": posts.slice(0, 5).map(post => ({

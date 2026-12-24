@@ -268,7 +268,7 @@ const AboutPage: React.FC = () => {
                             title="EduSimulate"
                             description="The brain of the operation. An advanced AI-LMS that adapts to every student's learning pace, offering personalized curricula and real-time feedback."
                             icon={BookOpen}
-                            url="https://edusimulate.in"
+                            url="https://edusimulate.vercel.app"
                             color="from-blue-500 to-indigo-600"
                             features={[
                                 "Adaptive AI Learning Paths",
