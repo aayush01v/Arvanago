@@ -124,6 +124,13 @@ const App: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
+    auth.getRedirectResult().catch((error: any) => {
+      if (error?.code && error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
+        console.error('Redirect sign-in error:', error?.code || error?.message || error);
+        setAuthError(error?.message || 'Google sign-in failed. Please try again.');
+      }
+    });
+
     const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
       if (firebaseUser) {
         if (!firebaseUser.emailVerified) {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmail } from '@/services/authService';
+import { isFirebaseConfigured } from '@/services/firebase';
 
 const AdminLoginPage: React.FC = () => {
     const [email, setEmail] = useState('');
@@ -8,16 +9,18 @@ const AdminLoginPage: React.FC = () => {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
-    const auth = getAuth();
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!isFirebaseConfigured) {
+            setError('Firebase is not configured locally. Copy .env.example to .env and add VITE_FIREBASE_API_KEY.');
+            return;
+        }
         setLoading(true);
         setError('');
 
         try {
-            await signInWithEmailAndPassword(auth, email, password);
-            // In a real app, check for admin claim here
+            await signInWithEmail(email, password);
             navigate('/admin');
         } catch (err: any) {
             console.error(err);

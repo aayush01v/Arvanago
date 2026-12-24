@@ -158,7 +158,7 @@ const Homepage: React.FC<HomepageProps> = ({ onNavigateToLogin }) => {
             <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
                 <div className="absolute top-[-10%] left-[20%] w-[50vw] h-[50vw] bg-brand-primary/10 rounded-full blur-[120px] mix-blend-screen opacity-50" />
                 <div className="absolute bottom-[-10%] right-[10%] w-[40vw] h-[40vw] bg-purple-600/10 rounded-full blur-[120px] mix-blend-screen opacity-50" />
-                <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.04] mix-blend-overlay" />
+                <div className="absolute inset-0 bg-noise-overlay opacity-[0.04] mix-blend-overlay" />
             </div>
 
             {/* Header - Ultra Minimal */}

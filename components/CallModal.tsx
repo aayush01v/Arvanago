@@ -33,6 +33,7 @@ const CallModal: React.FC<CallModalProps> = ({ isOpen, onClose, callId, isCaller
 
     // Ref to track the polling interval so we can clear it
     const streamPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const wasOpenRef = useRef(false);
 
     // Helper: attach local stream to the local video element and play it
     const attachLocalStream = useCallback(() => {
@@ -122,6 +123,7 @@ const CallModal: React.FC<CallModalProps> = ({ isOpen, onClose, callId, isCaller
     useEffect(() => {
         let unsub = () => {};
         if (isOpen) {
+            wasOpenRef.current = true;
             // Reset UI state for a fresh call
             setConnectionStatus('connecting');
             setIsMuted(false);
@@ -171,7 +173,10 @@ const CallModal: React.FC<CallModalProps> = ({ isOpen, onClose, callId, isCaller
             }
         } else {
             stopStreamPolling();
-            stopCall();
+            if (wasOpenRef.current) {
+                wasOpenRef.current = false;
+                stopCall();
+            }
         }
 
         return () => {

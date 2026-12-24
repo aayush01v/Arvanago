@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Icon from './common/Icon.tsx';
 import { signInWithGoogle, signInWithEmail, signUpWithEmail, sendVerificationEmail, signOutUser, auth } from '../services/authService.ts';
+import { isFirebaseConfigured } from '../services/firebase.ts';
 import { LOGO_URL } from '../constants.ts';
 
 interface LoginPageProps {
@@ -112,9 +113,16 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
         setError('');
         try {
             await signInWithGoogle();
-            // Do not setLoading(false) here because App.tsx will navigate away and unmount us
+            // On redirect/popup success, App.tsx navigates away and unmounts LoginPage
         } catch (err: any) {
-            setError(err.message || "Google Sign In failed.");
+            if (auth.currentUser) {
+                return;
+            }
+            if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+                setError('Sign-in popup was closed before completing. Please try again.');
+            } else {
+                setError(err?.message || 'Google Sign In failed.');
+            }
             setLoading(false);
         }
     };
@@ -133,7 +141,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
             <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
                 <div className="absolute top-[-10%] left-[20%] w-[50vw] h-[50vw] bg-brand-primary/10 rounded-full blur-[120px] mix-blend-screen opacity-50" />
                 <div className="absolute bottom-[-10%] right-[10%] w-[40vw] h-[40vw] bg-purple-600/10 rounded-full blur-[120px] mix-blend-screen opacity-50" />
-                <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.04] mix-blend-overlay" />
+                <div className="absolute inset-0 bg-noise-overlay opacity-[0.04] mix-blend-overlay" />
             </div>
 
             {/* Left Panel (Brand Hero) - Hidden on Mobile */}
@@ -242,6 +250,12 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
                                     : 'Start your learning journey today'}
                             </p>
                         </div>
+
+                        {!isFirebaseConfigured && (
+                            <div className="mb-5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed relative z-10">
+                                Local Firebase auth is not configured yet. Copy <code className="font-mono">.env.example</code> to <code className="font-mono">.env</code>, add <code className="font-mono">VITE_FIREBASE_API_KEY</code>, and restart the dev server to enable sign-in.
+                            </div>
+                        )}
 
                         <form onSubmit={handleFormSubmit} className="space-y-5 relative z-10">
                             <AnimatePresence mode="wait">

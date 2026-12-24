@@ -1,26 +1,55 @@
 import React from 'react';
-import { LayoutDashboard, BookOpen, Users, Settings, LogOut, X, ShoppingBag } from 'lucide-react';
+import {
+    ArrowLeft,
+    BookOpen,
+    FileText,
+    LayoutDashboard,
+    LogOut,
+    Settings,
+    ShoppingBag,
+    Tag,
+    Users,
+    X,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import type { AdminTab } from './adminAnalyticsData';
 import { signOutUser } from '@/services/authService';
 
 interface AdminSidebarProps {
-    activeTab: 'dashboard' | 'courses' | 'users' | 'settings' | 'blog' | 'coupons' | 'store';
-    setActiveTab: (tab: 'dashboard' | 'courses' | 'users' | 'settings' | 'blog' | 'coupons' | 'store') => void;
+    activeTab: AdminTab;
+    setActiveTab: (tab: AdminTab) => void;
     isOpen?: boolean;
     onClose?: () => void;
 }
 
+const MENU_SECTIONS: {
+    heading: string;
+    items: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[];
+}[] = [
+    {
+        heading: 'Overview',
+        items: [{ id: 'dashboard', label: 'Analytics & Matrices', icon: LayoutDashboard }],
+    },
+    {
+        heading: 'Catalog & Growth',
+        items: [
+            { id: 'courses', label: 'Courses', icon: BookOpen },
+            { id: 'store', label: 'Storefront', icon: ShoppingBag },
+            { id: 'coupons', label: 'Coupons', icon: Tag },
+            { id: 'blog', label: 'Blog & Articles', icon: FileText },
+        ],
+    },
+    {
+        heading: 'Platform',
+        items: [
+            { id: 'users', label: 'Users & Roles', icon: Users },
+            { id: 'settings', label: 'Settings', icon: Settings },
+        ],
+    },
+];
+
 const AdminSidebar: React.FC<AdminSidebarProps> = ({ activeTab, setActiveTab, isOpen = false, onClose }) => {
     const navigate = useNavigate();
-    const menuItems = [
-        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { id: 'courses', label: 'Courses', icon: BookOpen },
-        { id: 'store', label: 'Store', icon: ShoppingBag },
-        { id: 'coupons', label: 'Coupons', icon: BookOpen },
-        { id: 'blog', label: 'Blog', icon: BookOpen },
-        { id: 'users', label: 'Users', icon: Users },
-        { id: 'settings', label: 'Settings', icon: Settings },
-    ] as const;
 
     const handleLogout = async () => {
         await signOutUser();
@@ -32,54 +61,93 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({ activeTab, setActiveTab, is
             {/* Mobile Overlay */}
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+                    className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm md:hidden"
                     onClick={onClose}
                 />
             )}
 
             {/* Sidebar */}
-            <div className={`fixed inset-y-0 left-0 z-50 w-64 h-screen bg-slate-950 md:bg-slate-900/95 backdrop-blur-xl border-r border-border-subtle/40 flex flex-col transition-transform duration-300 md:translate-x-0 md:static ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-                <div className="p-6 border-b border-border-subtle/40 flex items-center justify-between">
-                    <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
-                        Admin Panel
-                    </h1>
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 w-64 h-screen bg-slate-950/95 backdrop-blur-xl border-r border-white/[0.08] flex flex-col transition-transform duration-300 md:translate-x-0 md:static ${
+                    isOpen ? 'translate-x-0' : '-translate-x-full'
+                }`}
+            >
+                <div className="p-5 border-b border-white/[0.08] flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-primary to-brand-secondary flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-brand-primary/25">
+                            ES
+                        </div>
+                        <div>
+                            <h1 className="text-base font-bold text-white leading-tight">Admin Console</h1>
+                            <p className="text-[11px] text-slate-400">EduSimulate Control</p>
+                        </div>
+                    </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="p-1 text-text-secondary hover:text-text-primary md:hidden"
+                        className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg md:hidden transition-colors"
+                        aria-label="Close sidebar"
                     >
-                        <X className="w-6 h-6" />
+                        <X className="w-5 h-5" />
                     </button>
                 </div>
 
-                <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-                    {menuItems.map((item) => (
-                        <button
-                            key={item.id}
-                            onClick={() => {
-                                setActiveTab(item.id);
-                                onClose?.();
-                            }}
-                            className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all duration-300 ${activeTab === item.id
-                                ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40 shadow-[0_0_15px_rgba(59,130,246,0.3)]'
-                                : 'text-text-secondary hover:bg-surface-muted/20 hover:text-text-primary'
-                                }`}
-                        >
-                            <item.icon className="w-5 h-5" />
-                            <span className="font-medium">{item.label}</span>
-                        </button>
+                <nav className="flex-1 p-4 space-y-5 overflow-y-auto">
+                    {MENU_SECTIONS.map((section) => (
+                        <div key={section.heading}>
+                            <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                                {section.heading}
+                            </p>
+                            <div className="space-y-1">
+                                {section.items.map((item) => {
+                                    const isActive = activeTab === item.id;
+                                    return (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setActiveTab(item.id);
+                                                onClose?.();
+                                            }}
+                                            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-all duration-200 ${
+                                                isActive
+                                                    ? 'bg-brand-primary/20 text-white border border-brand-primary/40 shadow-[0_0_20px_rgba(43,131,198,0.2)]'
+                                                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100 border border-transparent'
+                                            }`}
+                                        >
+                                            <item.icon
+                                                className={`w-4 h-4 flex-shrink-0 ${
+                                                    isActive ? 'text-brand-secondary' : 'text-slate-400'
+                                                }`}
+                                            />
+                                            <span className="font-medium truncate">{item.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
                     ))}
                 </nav>
 
-                <div className="p-4 border-t border-border-subtle/40">
+                <div className="p-4 border-t border-white/[0.08] space-y-1.5">
                     <button
-                        onClick={handleLogout}
-                        className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-red-400 hover:bg-red-500/10 transition-colors"
+                        type="button"
+                        onClick={() => navigate('/dashboard')}
+                        className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors"
                     >
-                        <LogOut className="w-5 h-5" />
+                        <ArrowLeft className="w-4 h-4 text-slate-400" />
+                        <span className="font-medium">Back to App</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    >
+                        <LogOut className="w-4 h-4" />
                         <span className="font-medium">Logout</span>
                     </button>
                 </div>
-            </div>
+            </aside>
         </>
     );
 };

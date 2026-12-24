@@ -1,20 +1,31 @@
-// FIX: Use compat version of Firebase for authentication.
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { auth } from './firebase.ts';
+import { firebaseConfig } from '../firebaseConfig.ts';
 export { auth };
 
 const googleProvider = new firebase.auth.GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const signInWithGoogle = async () => {
   try {
-    // FIX: Use compat syntax for signInWithPopup to avoid storage-partitioned browser environment errors.
+    // Use first-party redirect when authDomain matches the current host (avoids
+    // COOP window.closed races and Firebase's "Pending promise was never set" assertion).
+    // Keep popup on cross-origin hosts (e.g. localhost) where third-party storage is partitioned.
+    const isSameOriginAuth =
+      typeof window !== 'undefined' && window.location.hostname === firebaseConfig.authDomain;
+
+    if (isSameOriginAuth) {
+      await auth.signInWithRedirect(googleProvider);
+      return;
+    }
+
     await auth.signInWithPopup(googleProvider);
   } catch (error: any) {
-    // Log detailed error for debugging
-    console.error("Authentication error details:", error);
-    console.error("Auth Error Code:", error.code);
-    console.error("Auth Error Message:", error.message);
+    if (error?.code === 'auth/popup-closed-by-user' || error?.code === 'auth/cancelled-popup-request') {
+      throw error;
+    }
+    console.error("Authentication error:", error?.code || error?.message || error);
     throw error;
   }
 };

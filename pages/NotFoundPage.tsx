@@ -48,7 +48,7 @@ const NotFoundPage: React.FC = () => {
             </div>
 
             {/* Grid Pattern overlay */}
-            <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 pointer-events-none mix-blend-overlay" />
+            <div className="absolute inset-0 bg-noise-overlay opacity-20 pointer-events-none mix-blend-overlay" />
         </div>
     );
 };
