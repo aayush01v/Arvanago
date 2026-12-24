@@ -6,6 +6,7 @@ import SEO from './components/SEO';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Course, User } from './types.ts';
 import { auth } from './services/firebase.ts';
+import { isVerificationFlowActive } from './services/authService.ts';
 import {
   clearCoursesCache,
   getCourses,
@@ -134,8 +135,10 @@ const App: React.FC = () => {
     const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
       if (firebaseUser) {
         if (!firebaseUser.emailVerified) {
-          // Force sign out if email is not verified
-          await auth.signOut();
+          // Force sign out unless signup/resend flow is actively sending the verification email
+          if (!isVerificationFlowActive()) {
+            await auth.signOut();
+          }
           setUser(null);
           setAuthReady(true);
           return;

@@ -7,6 +7,10 @@ export { auth };
 const googleProvider = new firebase.auth.GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+let verificationFlowDepth = 0;
+
+export const isVerificationFlowActive = (): boolean => verificationFlowDepth > 0;
+
 export const signInWithGoogle = async () => {
   try {
     // Use first-party redirect when authDomain matches the current host (avoids
@@ -39,46 +43,68 @@ export const sendVerificationEmail = async () => {
       throw new Error("No user logged in to send verification email.");
     }
   } catch (error) {
-    console.error("Verification email error");
+    console.error("Verification email error:", error);
     throw error;
   }
 };
 
 export const signUpWithEmail = async (name: string, email: string, pass: string) => {
+  verificationFlowDepth++;
   try {
-    // FIX: Use compat syntax for createUserWithEmailAndPassword.
-    const res = await auth.createUserWithEmailAndPassword(email, pass);
+    const res = await auth.createUserWithEmailAndPassword(email.trim(), pass);
     const user = res.user;
     if (user) {
       await user.updateProfile({
-        displayName: name
+        displayName: name.trim(),
       });
-      // Send verification email immediately to avoid race conditions with App.tsx auto-logout
       await user.sendEmailVerification();
     }
     return user;
-  } catch (err) {
-    console.error("Sign up error");
+  } catch (err: any) {
+    console.error("Sign up error:", err?.code || err?.message || err);
     throw err;
+  } finally {
+    verificationFlowDepth = Math.max(0, verificationFlowDepth - 1);
+    await auth.signOut().catch(() => {});
   }
-}
+};
 
 export const signInWithEmail = async (email: string, pass: string) => {
   try {
-    // FIX: Use compat syntax for signInWithEmailAndPassword.
-    await auth.signInWithEmailAndPassword(email, pass);
-  } catch (err) {
-    console.error("Sign in error");
+    const res = await auth.signInWithEmailAndPassword(email.trim(), pass);
+    return res.user;
+  } catch (err: any) {
+    console.error("Sign in error:", err?.code || err?.message || err);
     throw err;
   }
-}
+};
 
+export const resendVerificationEmail = async (email: string, pass: string) => {
+  verificationFlowDepth++;
+  try {
+    const res = await auth.signInWithEmailAndPassword(email.trim(), pass);
+    const user = res.user;
+    if (!user) {
+      throw new Error("Could not sign in to resend verification email.");
+    }
+    if (user.emailVerified) {
+      return { alreadyVerified: true };
+    }
+    await user.sendEmailVerification();
+    return { alreadyVerified: false };
+  } catch (err: any) {
+    console.error("Resend verification error:", err?.code || err?.message || err);
+    throw err;
+  } finally {
+    verificationFlowDepth = Math.max(0, verificationFlowDepth - 1);
+    await auth.signOut().catch(() => {});
+  }
+};
 
 export const signOutUser = async () => {
   try {
-    // FIX: Use compat syntax for signOut.
     await auth.signOut();
   } catch (error) {
-    console.error("Sign out error");
+    console.error("Sign out error:", error);
   }
 };

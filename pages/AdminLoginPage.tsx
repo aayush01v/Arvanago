@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signInWithEmail } from '@/services/authService';
+import { signInWithEmail, signOutUser } from '@/services/authService';
 import { isFirebaseConfigured } from '@/services/firebase';
 
 const AdminLoginPage: React.FC = () => {
@@ -20,7 +20,12 @@ const AdminLoginPage: React.FC = () => {
         setError('');
 
         try {
-            await signInWithEmail(email, password);
+            const signedInUser = await signInWithEmail(email, password);
+            if (signedInUser && !signedInUser.emailVerified) {
+                await signOutUser();
+                setError('Please verify your email address before signing in.');
+                return;
+            }
             navigate('/admin');
         } catch (err: any) {
             console.error(err);

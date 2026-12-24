@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Icon from './common/Icon.tsx';
-import { signInWithGoogle, signInWithEmail, signUpWithEmail, sendVerificationEmail, signOutUser, auth } from '../services/authService.ts';
+import { signInWithGoogle, signInWithEmail, signUpWithEmail, resendVerificationEmail, signOutUser, auth } from '../services/authService.ts';
 import { isFirebaseConfigured } from '../services/firebase.ts';
 import { LOGO_URL } from '../constants.ts';
 
@@ -46,6 +46,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
         e.preventDefault();
         setError('');
         if (!email.trim()) return setError("Please enter your email.");
+        if (!password) return setError("Please enter your password.");
         if (activeTab === 'signup' && !name.trim()) return setError("Please enter your name.");
 
         // Enforce minimum password requirements for signup
@@ -68,19 +69,26 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
         try {
             if (activeTab === 'signup') {
                 await signUpWithEmail(name, email, password);
-                setError("verification link send to email verify and login...");
-                // Optionally switch to signin tab
+                setError("Account created! Verification link sent to your email. Please verify before signing in.");
                 setTimeout(() => setActiveTab('signin'), 3000);
             } else {
-                await signInWithEmail(email, password);
-                const user = auth.currentUser;
-                if (user && !user.emailVerified) {
+                const signedInUser = await signInWithEmail(email, password);
+                if (signedInUser && !signedInUser.emailVerified) {
                     await signOutUser();
                     throw new Error("Email not verified. Please check your inbox.");
                 }
             }
         } catch (err: any) {
-            setError(err.message.replace('Firebase: ', '') || "An error occurred.");
+            const code = err?.code;
+            if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+                setError("Invalid email or password.");
+            } else if (code === 'auth/too-many-requests') {
+                setError("Too many failed attempts. Please wait a moment and try again.");
+            } else if (code === 'auth/email-already-in-use') {
+                setError("An account with this email already exists. Try signing in instead.");
+            } else {
+                setError((err?.message || "An error occurred.").replace('Firebase: ', ''));
+            }
         } finally {
             setLoading(false);
         }
@@ -89,18 +97,14 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
     const handleResendVerification = async () => {
         setLoading(true);
         try {
-            // User needs to be signed in to send verification, but we signed them out.
-            // We temporarily sign them in to send the email, then sign out again, 
-            // OR we assume the previous signInWithEmail succeeded (before we signed out) context is lost.
-            // Actually, we can't send verification email if not signed in (security rule usually).
-            // Strategy: Re-attempt sign in to get the user object, send email, then sign out.
-
-            await signInWithEmail(email, password);
-            await sendVerificationEmail();
-            await signOutUser();
-            setError("Verification email resent! Please check your inbox.");
+            const result = await resendVerificationEmail(email, password);
+            if (result.alreadyVerified) {
+                setError("Your email is already verified! Click Sign In again.");
+            } else {
+                setError("Verification email resent! Please check your inbox.");
+            }
         } catch (err: any) {
-            setError("Could not resend email. Ensure credentials are correct: " + (err.message || ""));
+            setError("Could not resend email. Ensure credentials are correct: " + (err?.message || ""));
         } finally {
             setLoading(false);
         }
