@@ -33,6 +33,7 @@ const CourseDetailPage = React.lazy(() => import('@/pages/CourseDetailPage'));
 const CourseLecturePage = React.lazy(() => import('@/pages/CourseLecturePage'));
 const CourseLearnPage = React.lazy(() => import('@/pages/CourseLearnPage'));
 const LoginRoute = React.lazy(() => import('@/pages/LoginRoute'));
+const AuthActionPage = React.lazy(() => import('@/pages/AuthActionPage'));
 const CoursePreviewPage = React.lazy(() => import('@/pages/CoursePreviewPage'));
 const ExploreCoursesPage = React.lazy(() => import('@/pages/ExploreCoursesPage'));
 const SettingsPage = React.lazy(() => import('@/pages/SettingsPage'));
@@ -396,6 +397,7 @@ const App: React.FC = () => {
               <Route path="/about" element={<AboutPage />} />
 
               <Route path="/login" element={<LoginRoute user={user} authError={authError} />} />
+              <Route path="/auth/action" element={<AuthActionPage />} />
 
               <Route element={<CourseRouteWrapper />}>
                 <Route path="/courses/:courseId" element={<CourseDetailPage />} />

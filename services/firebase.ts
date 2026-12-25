@@ -27,6 +27,18 @@ const createAuthStub = (): firebase.auth.Auth => {
       throw createUnavailableError();
     },
     getRedirectResult: async () => ({ user: null, credential: null }),
+    checkActionCode: async () => {
+      throw createUnavailableError();
+    },
+    applyActionCode: async () => {
+      throw createUnavailableError();
+    },
+    verifyPasswordResetCode: async () => {
+      throw createUnavailableError();
+    },
+    confirmPasswordReset: async () => {
+      throw createUnavailableError();
+    },
     signInWithEmailAndPassword: async () => {
       throw createUnavailableError();
     },
