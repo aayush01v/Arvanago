@@ -1,9 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Icon from './common/Icon.tsx';
-import { signInWithGoogle, signInWithEmail, signUpWithEmail, resendVerificationEmail, signOutUser, auth } from '../services/authService.ts';
+import { signInWithGoogle, signInWithEmail, signUpWithEmail, resendVerificationEmail, auth } from '../services/authService.ts';
 import { isFirebaseConfigured } from '../services/firebase.ts';
 import { LOGO_URL } from '../constants.ts';
+import {
+    createLoginNoticeFromError,
+    formatAuthError,
+    getPasswordStrength,
+    type LoginNotice,
+    validatePasswordComplexity,
+} from '../utils/authValidation.ts';
 
 interface LoginPageProps {
     onNavigateHome: () => void;
@@ -23,9 +30,19 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState('');
+    const [notice, setNotice] = useState<LoginNotice | null>(null);
     const [loading, setLoading] = useState(false);
     const [passwordStrength, setPasswordStrength] = useState(0);
+    const tabSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearTabSwitchTimer = () => {
+        if (tabSwitchTimerRef.current) {
+            clearTimeout(tabSwitchTimerRef.current);
+            tabSwitchTimerRef.current = null;
+        }
+    };
+
+    useEffect(() => clearTabSwitchTimer, []);
 
     const currentStrength = strengthConfig[passwordStrength as keyof typeof strengthConfig];
 
@@ -33,35 +50,28 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
         const newPassword = e.target.value;
         setPassword(newPassword);
         if (activeTab === 'signup') {
-            let score = 0;
-            if (newPassword.length >= 8) score++;
-            if (/[A-Z]/.test(newPassword)) score++;
-            if (/[0-9]/.test(newPassword)) score++;
-            if (/[^A-Za-z0-9]/.test(newPassword)) score++;
-            setPasswordStrength(score === 0 ? 0 : score <= 2 ? 1 : score <= 3 ? 2 : 3);
+            setPasswordStrength(getPasswordStrength(newPassword));
         }
     };
 
+    const setErrorMessage = (text: string, allowResend = false) =>
+        setNotice({ text, tone: 'error', allowResend });
+
+    const setSuccessMessage = (text: string) =>
+        setNotice({ text, tone: 'success', allowResend: false });
+
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError('');
-        if (!email.trim()) return setError("Please enter your email.");
-        if (!password) return setError("Please enter your password.");
-        if (activeTab === 'signup' && !name.trim()) return setError("Please enter your name.");
+        clearTabSwitchTimer();
+        setNotice(null);
+        if (!email.trim()) return setErrorMessage("Please enter your email.");
+        if (!password) return setErrorMessage("Please enter your password.");
+        if (activeTab === 'signup' && !name.trim()) return setErrorMessage("Please enter your name.");
 
-        // Enforce minimum password requirements for signup
         if (activeTab === 'signup') {
-            if (password.length < 8) {
-                return setError("Password must be at least 8 characters long.");
-            }
-            if (!/[A-Z]/.test(password)) {
-                return setError("Password must contain at least one uppercase letter.");
-            }
-            if (!/[0-9]/.test(password)) {
-                return setError("Password must contain at least one number.");
-            }
-            if (!/[^A-Za-z0-9]/.test(password)) {
-                return setError("Password must contain at least one special character.");
+            const passwordError = validatePasswordComplexity(password);
+            if (passwordError) {
+                return setErrorMessage(passwordError);
             }
         }
 
@@ -69,42 +79,46 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
         try {
             if (activeTab === 'signup') {
                 await signUpWithEmail(name, email, password);
-                setError("Account created! Verification link sent to your email. Please verify before signing in.");
-                setTimeout(() => setActiveTab('signin'), 3000);
+                setSuccessMessage("Account created! Verification link sent to your email. Please verify before signing in.");
+                tabSwitchTimerRef.current = setTimeout(() => {
+                    setActiveTab('signin');
+                    tabSwitchTimerRef.current = null;
+                }, 3000);
             } else {
                 const signedInUser = await signInWithEmail(email, password);
                 if (signedInUser && !signedInUser.emailVerified) {
-                    await signOutUser();
                     throw new Error("Email not verified. Please check your inbox.");
                 }
             }
         } catch (err: any) {
-            const code = err?.code;
-            if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-                setError("Invalid email or password.");
-            } else if (code === 'auth/too-many-requests') {
-                setError("Too many failed attempts. Please wait a moment and try again.");
-            } else if (code === 'auth/email-already-in-use') {
-                setError("An account with this email already exists. Try signing in instead.");
-            } else {
-                setError((err?.message || "An error occurred.").replace('Firebase: ', ''));
+            if (err?.accountCreated) {
+                setActiveTab('signin');
             }
+            setNotice(createLoginNoticeFromError(err, activeTab === 'signup' ? 'signup' : 'signin'));
         } finally {
             setLoading(false);
         }
     };
 
     const handleResendVerification = async () => {
+        if (loading) return;
+        clearTabSwitchTimer();
+        setNotice(null);
+        if (!email.trim() || !password) {
+            setErrorMessage("Enter your email and password above, then click Resend Verification Email.", true);
+            return;
+        }
+
         setLoading(true);
         try {
             const result = await resendVerificationEmail(email, password);
             if (result.alreadyVerified) {
-                setError("Your email is already verified! Click Sign In again.");
+                setSuccessMessage("Your email is already verified! Signing you in...");
             } else {
-                setError("Verification email resent! Please check your inbox.");
+                setSuccessMessage("Verification email resent! Please check your inbox.");
             }
         } catch (err: any) {
-            setError("Could not resend email. Ensure credentials are correct: " + (err?.message || ""));
+            setErrorMessage(formatAuthError(err, 'resend'), true);
         } finally {
             setLoading(false);
         }
@@ -114,7 +128,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
         e.preventDefault();
         if (loading) return;
         setLoading(true);
-        setError('');
+        setNotice(null);
         try {
             await signInWithGoogle();
             // On redirect/popup success, App.tsx navigates away and unmounts LoginPage
@@ -123,17 +137,18 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
                 return;
             }
             if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
-                setError('Sign-in popup was closed before completing. Please try again.');
+                setErrorMessage('Sign-in popup was closed before completing. Please try again.');
             } else {
-                setError(err?.message || 'Google Sign In failed.');
+                setErrorMessage(err?.message || 'Google Sign In failed.');
             }
             setLoading(false);
         }
     };
 
     const switchTab = (tab: AuthTab) => {
+        clearTabSwitchTimer();
         setActiveTab(tab);
-        setError('');
+        setNotice(null);
         setPassword('');
         setPasswordStrength(0);
     };
@@ -327,18 +342,19 @@ const LoginPage: React.FC<LoginPageProps> = ({ onNavigateHome }) => {
                                 )}
                             </AnimatePresence>
 
-                            {error && (
+                            {notice && (
                                 <motion.div
                                     initial={{ opacity: 0, y: -10 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className={`p-3 rounded-xl border text-sm text-center font-bold ${error.includes("Account created") || error.includes("resent") ? "bg-emerald-900/30 border-emerald-500/30 text-emerald-400" : "bg-red-900/30 border-red-500/30 text-red-400"}`}
+                                    className={`p-3 rounded-xl border text-sm text-center font-bold ${notice.tone === 'success' ? "bg-emerald-900/30 border-emerald-500/30 text-emerald-400" : "bg-red-900/30 border-red-500/30 text-red-400"}`}
                                 >
-                                    {error}
-                                    {error.includes("Email not verified") && (
+                                    {notice.text}
+                                    {notice.allowResend && (
                                         <button
                                             type="button"
                                             onClick={handleResendVerification}
-                                            className="block mx-auto mt-2 text-xs underline hover:text-white"
+                                            disabled={loading}
+                                            className="block mx-auto mt-2 text-xs underline hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             Resend Verification Email
                                         </button>
