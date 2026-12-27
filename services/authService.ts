@@ -2,14 +2,34 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { auth } from './firebase.ts';
 import { firebaseConfig } from '../firebaseConfig.ts';
+import { createAuthController, type AuthClientLike } from './authFlow.ts';
 export { auth };
 
 const googleProvider = new firebase.auth.GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-let verificationFlowDepth = 0;
+export const getVerificationContinueUrl = (): string => {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    const { hostname, origin } = window.location;
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === firebaseConfig.authDomain
+    ) {
+      return `${origin}/login`;
+    }
+  }
+  return `https://${firebaseConfig.authDomain}/login`;
+};
 
-export const isVerificationFlowActive = (): boolean => verificationFlowDepth > 0;
+const authController = createAuthController(() => auth as unknown as AuthClientLike, {
+  getVerificationActionCodeSettings: () => ({
+    url: getVerificationContinueUrl(),
+    handleCodeInApp: false,
+  }),
+});
+
+export const isVerificationFlowActive = authController.isVerificationFlowActive;
 
 export const signInWithGoogle = async () => {
   try {
@@ -36,12 +56,7 @@ export const signInWithGoogle = async () => {
 
 export const sendVerificationEmail = async () => {
   try {
-    const user = auth.currentUser;
-    if (user) {
-      await user.sendEmailVerification();
-    } else {
-      throw new Error("No user logged in to send verification email.");
-    }
+    await authController.sendVerificationEmail();
   } catch (error) {
     console.error("Verification email error:", error);
     throw error;
@@ -49,30 +64,17 @@ export const sendVerificationEmail = async () => {
 };
 
 export const signUpWithEmail = async (name: string, email: string, pass: string) => {
-  verificationFlowDepth++;
   try {
-    const res = await auth.createUserWithEmailAndPassword(email.trim(), pass);
-    const user = res.user;
-    if (user) {
-      await user.updateProfile({
-        displayName: name.trim(),
-      });
-      await user.sendEmailVerification();
-    }
-    return user;
+    return await authController.signUpWithEmail(name, email, pass);
   } catch (err: any) {
     console.error("Sign up error:", err?.code || err?.message || err);
     throw err;
-  } finally {
-    verificationFlowDepth = Math.max(0, verificationFlowDepth - 1);
-    await auth.signOut().catch(() => {});
   }
 };
 
 export const signInWithEmail = async (email: string, pass: string) => {
   try {
-    const res = await auth.signInWithEmailAndPassword(email.trim(), pass);
-    return res.user;
+    return await authController.signInWithEmail(email, pass);
   } catch (err: any) {
     console.error("Sign in error:", err?.code || err?.message || err);
     throw err;
@@ -80,30 +82,20 @@ export const signInWithEmail = async (email: string, pass: string) => {
 };
 
 export const resendVerificationEmail = async (email: string, pass: string) => {
-  verificationFlowDepth++;
   try {
-    const res = await auth.signInWithEmailAndPassword(email.trim(), pass);
-    const user = res.user;
-    if (!user) {
-      throw new Error("Could not sign in to resend verification email.");
-    }
-    if (user.emailVerified) {
-      return { alreadyVerified: true };
-    }
-    await user.sendEmailVerification();
-    return { alreadyVerified: false };
+    return await authController.resendVerificationEmail(email, pass);
   } catch (err: any) {
     console.error("Resend verification error:", err?.code || err?.message || err);
     throw err;
-  } finally {
-    verificationFlowDepth = Math.max(0, verificationFlowDepth - 1);
-    await auth.signOut().catch(() => {});
   }
 };
 
+export const inspectAuthAction = authController.inspectAuthAction;
+export const applyVerifiedEmailAction = authController.applyVerifiedEmailAction;
+
 export const signOutUser = async () => {
   try {
-    await auth.signOut();
+    await authController.signOutUser();
   } catch (error) {
     console.error("Sign out error:", error);
   }

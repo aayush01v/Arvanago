@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auth, isFirebaseConfigured } from '@/services/firebase';
+import { applyVerifiedEmailAction, inspectAuthAction } from '@/services/authService';
+import { createActionRequestGuard } from '@/services/authFlow';
 import { LOGO_URL } from '@/constants';
+import {
+    formatAuthError,
+    getActionSuccessCopy,
+    getActionVerifyUiCopy,
+    sanitizeContinuePath,
+    validatePasswordComplexity,
+} from '@/utils/authValidation';
 import { AlertCircle, CheckCircle2, KeyRound, Loader2, MailCheck } from 'lucide-react';
 
 type ActionStatus = 'loading' | 'ready_verify' | 'ready_reset' | 'success' | 'error';
@@ -12,17 +21,37 @@ const AuthActionPage: React.FC = () => {
 
     const mode = searchParams.get('mode');
     const oobCode = searchParams.get('oobCode');
+    const continueUrl = searchParams.get('continueUrl');
 
     const [status, setStatus] = useState<ActionStatus>('loading');
     const [email, setEmail] = useState<string>('');
     const [newPassword, setNewPassword] = useState<string>('');
     const [confirmPassword, setConfirmPassword] = useState<string>('');
+    const [formError, setFormError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [title, setTitle] = useState('Checking link...');
     const [message, setMessage] = useState('Please wait while we validate your request.');
     const [errorCode, setErrorCode] = useState<string | null>(null);
+    const actionGuardRef = useRef(createActionRequestGuard(`${mode ?? ''}:${oobCode ?? ''}`));
+
+    const safeNextPath =
+        typeof window !== 'undefined' ? sanitizeContinuePath(continueUrl, window.location.origin) : '/login';
+    const verifyUiCopy = getActionVerifyUiCopy(mode);
 
     useEffect(() => {
+        const currentActionKey = `${mode ?? ''}:${oobCode ?? ''}`;
+        actionGuardRef.current.setActiveKey(currentActionKey);
+
+        setStatus('loading');
+        setEmail('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setFormError(null);
+        setErrorCode(null);
+        setSubmitting(false);
+        setTitle('Checking link...');
+        setMessage('Please wait while we validate your request.');
+
         if (!isFirebaseConfigured) {
             setStatus('error');
             setTitle('Firebase not configured');
@@ -41,43 +70,39 @@ const AuthActionPage: React.FC = () => {
 
         const inspectAction = async () => {
             try {
-                if (mode === 'verifyEmail' || mode === 'recoverEmail') {
-                    // Validate code first without consuming it (protects against email link scanners)
-                    const info = await auth.checkActionCode(oobCode);
-                    if (cancelled) return;
-                    setEmail(info.data.email || '');
+                const action = await inspectAuthAction(mode, oobCode);
+                if (cancelled) return;
+                setEmail(action.email);
+                if (action.kind === 'verify') {
                     setStatus('ready_verify');
-                    setTitle(mode === 'verifyEmail' ? 'Confirm your email' : 'Recover your email');
+                    setTitle(
+                        action.mode === 'recoverEmail'
+                            ? 'Recover your email'
+                            : action.mode === 'verifyAndChangeEmail'
+                            ? 'Confirm your new email'
+                            : 'Confirm your email',
+                    );
                     setMessage(
-                        info.data.email
-                            ? `Click below to confirm ${info.data.email} on EduSimulate.`
+                        action.email
+                            ? `Click below to confirm ${action.email} on EduSimulate.`
                             : 'Click below to complete verification for your account.'
                     );
-                } else if (mode === 'resetPassword') {
-                    const userEmail = await auth.verifyPasswordResetCode(oobCode);
-                    if (cancelled) return;
-                    setEmail(userEmail);
+                } else {
                     setStatus('ready_reset');
                     setTitle('Reset your password');
-                    setMessage(`Enter a new password for ${userEmail}.`);
-                } else {
-                    setStatus('error');
-                    setTitle('Unsupported action');
-                    setMessage(`Unknown action mode: ${mode}`);
+                    setMessage(`Enter a new password for ${action.email}.`);
                 }
             } catch (err: any) {
                 if (cancelled) return;
                 const code = err?.code || 'auth/invalid-action-code';
                 setErrorCode(code);
                 setStatus('error');
-                setTitle('Verification link invalid or expired');
-                setMessage(
-                    code === 'auth/expired-action-code'
-                        ? 'This link has expired. Request a new verification email from the Sign In page.'
-                        : code === 'auth/invalid-action-code'
-                        ? 'This link was already used or superseded by a newer email. Request a new verification email if your account is still unverified.'
-                        : err?.message || 'Unable to verify this link.'
+                setTitle(
+                    code === 'auth/unsupported-action-mode'
+                        ? 'Unsupported action'
+                        : 'Verification link invalid or expired'
                 );
+                setMessage(formatAuthError(err, 'action'));
             }
         };
 
@@ -90,52 +115,68 @@ const AuthActionPage: React.FC = () => {
 
     const handleConfirmVerify = async () => {
         if (!oobCode || submitting) return;
+        const requestActionKey = `${mode ?? ''}:${oobCode}`;
         setSubmitting(true);
-        try {
-            await auth.applyActionCode(oobCode);
-            setStatus('success');
-            setTitle('Email verified');
-            setMessage(
-                email
-                    ? `${email} has been verified. You can now sign in.`
-                    : 'Your email has been verified. You can now sign in.'
-            );
-        } catch (err: any) {
-            setErrorCode(err?.code || null);
-            setStatus('error');
-            setTitle('Could not verify email');
-            setMessage(err?.message || 'Failed to apply verification code.');
-        } finally {
-            setSubmitting(false);
-        }
+        await actionGuardRef.current.runGuarded(
+            requestActionKey,
+            () => applyVerifiedEmailAction(oobCode),
+            {
+                onSuccess: () => {
+                    const successCopy = getActionSuccessCopy(mode, email);
+                    setStatus('success');
+                    setTitle(successCopy.title);
+                    setMessage(successCopy.message);
+                },
+                onError: (err: any) => {
+                    setErrorCode(err?.code || null);
+                    setStatus('error');
+                    setTitle(verifyUiCopy.errorTitle);
+                    setMessage(formatAuthError(err, 'action'));
+                },
+                onFinally: () => {
+                    setSubmitting(false);
+                },
+            },
+        );
     };
 
     const handleResetPassword = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!oobCode || submitting) return;
-        if (newPassword.length < 8) {
-            setMessage('Password must be at least 8 characters long.');
+        setFormError(null);
+
+        const complexityError = validatePasswordComplexity(newPassword);
+        if (complexityError) {
+            setFormError(complexityError);
             return;
         }
         if (newPassword !== confirmPassword) {
-            setMessage('Passwords do not match.');
+            setFormError('Passwords do not match.');
             return;
         }
 
+        const requestActionKey = `${mode ?? ''}:${oobCode}`;
         setSubmitting(true);
-        try {
-            await auth.confirmPasswordReset(oobCode, newPassword);
-            setStatus('success');
-            setTitle('Password updated');
-            setMessage('Your password has been reset. You can now sign in with your new password.');
-        } catch (err: any) {
-            setErrorCode(err?.code || null);
-            setStatus('error');
-            setTitle('Could not reset password');
-            setMessage(err?.message || 'Failed to reset password.');
-        } finally {
-            setSubmitting(false);
-        }
+        await actionGuardRef.current.runGuarded(
+            requestActionKey,
+            () => auth.confirmPasswordReset(oobCode, newPassword),
+            {
+                onSuccess: () => {
+                    setStatus('success');
+                    setTitle('Password updated');
+                    setMessage('Your password has been reset. You can now sign in with your new password.');
+                },
+                onError: (err: any) => {
+                    setErrorCode(err?.code || null);
+                    setStatus('error');
+                    setTitle('Could not reset password');
+                    setMessage(formatAuthError(err, 'action'));
+                },
+                onFinally: () => {
+                    setSubmitting(false);
+                },
+            },
+        );
     };
 
     return (
@@ -196,15 +237,20 @@ const AuthActionPage: React.FC = () => {
                         className="w-full py-3.5 rounded-xl bg-white text-black font-bold text-sm hover:bg-slate-200 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {submitting ? 'Verifying...' : 'Verify Email'}
+                        {submitting ? verifyUiCopy.submittingLabel : verifyUiCopy.buttonLabel}
                     </button>
                 )}
 
                 {status === 'ready_reset' && (
                     <form onSubmit={handleResetPassword} className="space-y-3 text-left">
+                        {formError && (
+                            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-medium text-center">
+                                {formError}
+                            </div>
+                        )}
                         <input
                             type="password"
-                            placeholder="New password (min 8 characters)"
+                            placeholder="New password (8+ chars, upper, number, symbol)"
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
                             className="w-full bg-[#0A0A0A] border border-white/10 rounded-xl py-3 px-4 text-sm text-white placeholder-white/30 focus:outline-none focus:border-brand-primary"
@@ -232,10 +278,10 @@ const AuthActionPage: React.FC = () => {
                 {(status === 'success' || status === 'error') && (
                     <button
                         type="button"
-                        onClick={() => navigate('/login', { replace: true })}
+                        onClick={() => navigate(status === 'success' ? safeNextPath : '/login', { replace: true })}
                         className="w-full py-3.5 rounded-xl bg-white text-black font-bold text-sm hover:bg-slate-200 transition-colors"
                     >
-                        Go to Sign In
+                        {status === 'success' && safeNextPath !== '/login' ? 'Continue' : 'Go to Sign In'}
                     </button>
                 )}
             </div>

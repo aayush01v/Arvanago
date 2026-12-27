@@ -124,11 +124,13 @@ const App: React.FC = () => {
   }, [fetchCourseData]);
 
   const [authError, setAuthError] = useState<string | null>(null);
+  const preserveAuthErrorRef = useRef(false);
 
   useEffect(() => {
     auth.getRedirectResult().catch((error: any) => {
       if (error?.code && error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
         console.error('Redirect sign-in error:', error?.code || error?.message || error);
+        preserveAuthErrorRef.current = true;
         setAuthError(error?.message || 'Google sign-in failed. Please try again.');
       }
     });
@@ -152,7 +154,12 @@ const App: React.FC = () => {
           // yet, causing a "Missing or insufficient permissions" error even for the
           // user's own document. Awaiting getIdToken() ensures the token is cached
           // and propagated before we hit Firestore.
-          await firebaseUser.getIdToken();
+          if (typeof firebaseUser.getIdTokenResult === 'function') {
+            const tokenResult = await firebaseUser.getIdTokenResult();
+            await firebaseUser.getIdToken(tokenResult?.claims?.email_verified !== true);
+          } else {
+            await firebaseUser.getIdToken();
+          }
 
           let appUser;
           try {
@@ -183,6 +190,7 @@ const App: React.FC = () => {
           setAuthError(null);
         } catch (error: any) {
           console.error('Error getting user data:', error);
+          preserveAuthErrorRef.current = true;
           await auth.signOut(); // Force sign out if getOrCreateUser fails (e.g. disabled)
           setUser(null);
           setAuthError(error.message || "Failed to load user profile. Please try again.");
@@ -192,7 +200,11 @@ const App: React.FC = () => {
         }
       } else {
         setUser(null);
-        setAuthError(null);
+        if (preserveAuthErrorRef.current) {
+          preserveAuthErrorRef.current = false;
+        } else {
+          setAuthError(null);
+        }
         clearCoursesCache();
         setAuthReady(true);
         void fetchCourseData({ forceRefresh: true });
@@ -398,6 +410,7 @@ const App: React.FC = () => {
 
               <Route path="/login" element={<LoginRoute user={user} authError={authError} />} />
               <Route path="/auth/action" element={<AuthActionPage />} />
+              <Route path="/__/auth/action" element={<AuthActionPage />} />
 
               <Route element={<CourseRouteWrapper />}>
                 <Route path="/courses/:courseId" element={<CourseDetailPage />} />
